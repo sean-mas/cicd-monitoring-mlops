@@ -1,4 +1,4 @@
-# MLOps Project
+# Project Description
 
 This project is intentionally small, but it mirrors the workflow of a real production ML system. The emphasis is not on building a more complex model, but on showing that the full path from training to deployment to monitoring is reproducible, automated, and easy to inspect.
 
