@@ -2,7 +2,7 @@
 
 This project is intentionally small, but it mirrors the workflow of a real production ML system. The emphasis is not on building a more complex model, but on showing that the full path from training to deployment to monitoring is reproducible, automated, and easy to inspect.
 
-## Main Goal
+## Main Task
 
 Build a small but complete MLOps workflow around the model you trained during the Evidently introduction. A copy of the training notebook is supplied in [01-train-ml-model.ipynb](01-train-ml-model.ipynb), so you do not need to retrieve it from another repository.
 
