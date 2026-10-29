@@ -2,6 +2,7 @@
 
 import csv
 import json
+import logging
 import threading
 from pathlib import Path
 from time import perf_counter
@@ -31,6 +32,7 @@ PREDICTION_LATENCY = Histogram(
 REQUEST_LOG_LOCK = threading.Lock()
 
 app = FastAPI(title="MLOps Reference Solution API", version="1.0.0")
+logger = logging.getLogger(__name__)
 
 
 class PredictionRequest(BaseModel):
@@ -118,4 +120,5 @@ def predict(payload: PredictionRequest) -> dict[str, Any]:
 
         return {"prediction": prediction}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        logger.exception("Prediction failed")
+        raise HTTPException(status_code=500, detail="Prediction unavailable") from exc
