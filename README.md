@@ -39,7 +39,7 @@ The starter notebook comes from [mle-monitoring-in-ml](https://github.com/neuefi
 ## Project Flow
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Training data"] --> B["DVC versioning"]
     B --> C["GitHub Actions training job"]
     C --> D["MLflow run tracking"]

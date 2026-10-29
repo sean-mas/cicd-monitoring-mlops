@@ -13,7 +13,7 @@ If you are reading this solution to understand the project end to end, follow th
 5. Generate the Evidently report to compare request data with reference data.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["Iris source data"] --> B["uv run dvc repro"]
   B --> C["prepare_data.py"]
   B --> D["train.py"]
