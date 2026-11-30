@@ -20,38 +20,50 @@ def _query(prometheus_url: str, expr: str) -> float | None:
     return float(result[0]["value"][1]) if result else None
 
 
-def run(
-    prometheus_url: str, grafana_url: str, min_requests: int, wait: int
-) -> list[str]:
-    problems = []
-    deadline = time.monotonic() + wait
-    # The monitor reports every few seconds once its window is full; give it time.
-    while time.monotonic() < deadline:
-        if (_query(prometheus_url, "evidently_last_report_timestamp_seconds") or 0) > 0:
-            break
-        time.sleep(3)
+CHECKS = {
+    'up{job="api"}': lambda v: v == 1,
+    'up{job="monitor"}': lambda v: v == 1,
+    "evidently_last_report_timestamp_seconds": lambda v: v > 0,
+    "evidently_drifted_columns_count": lambda v: v >= 0,
+    "monitor_rolling_mae_minutes": lambda v: v > 0,
+    "sum(model_info)": lambda v: v == 1,
+}
+DASHBOARDS = ("Taxi API: service health", "Taxi model: drift and real error")
 
+
+def _problems(prometheus_url: str, grafana_url: str, min_requests: int) -> list[str]:
     checks = {
-        'up{job="api"}': lambda v: v == 1,
-        'up{job="monitor"}': lambda v: v == 1,
-        'sum(http_requests_total{job="api", handler="/predict", status="2xx"})': lambda v: (
-            v >= min_requests
+        **CHECKS,
+        'sum(http_requests_total{job="api", handler="/predict", status="2xx"})': (
+            lambda v: v >= min_requests
         ),
-        "evidently_last_report_timestamp_seconds": lambda v: v > 0,
-        "evidently_drifted_columns_count": lambda v: v >= 0,
-        "monitor_rolling_mae_minutes": lambda v: v > 0,
-        "sum(model_info)": lambda v: v == 1,
     }
+    problems = []
     for expr, ok in checks.items():
         value = _query(prometheus_url, expr)
         if value is None or not ok(value):
             problems.append(f"{expr} = {value}")
-
     response = requests.get(
         f"{grafana_url}/api/search", params={"type": "dash-db"}, timeout=10
     )
     titles = {d["title"] for d in response.json()} if response.ok else set()
-    for expected in ("Taxi API: service health", "Taxi model: drift and real error"):
-        if expected not in titles:
-            problems.append(f"Grafana dashboard missing: {expected}")
+    problems += [
+        f"Grafana dashboard missing: {t}" for t in DASHBOARDS if t not in titles
+    ]
     return problems
+
+
+def run(
+    prometheus_url: str, grafana_url: str, min_requests: int, wait: int
+) -> list[str]:
+    """Retry until every check passes or `wait` seconds pass.
+
+    Prometheus scrapes every 5 s and the monitor reports every 10 s, so the
+    last requests of a replay show up a few seconds after it ends.
+    """
+    deadline = time.monotonic() + wait
+    while True:
+        problems = _problems(prometheus_url, grafana_url, min_requests)
+        if not problems or time.monotonic() >= deadline:
+            return problems
+        time.sleep(3)
