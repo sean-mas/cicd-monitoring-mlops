@@ -87,7 +87,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
       - name: Point training at the new month
-        run: sed -i "s/^  train_month: .*/  train_month: \"$MONTH\"/" params.yaml
+        run: |
+          sed -i "s/^  train_month: .*/  train_month: \"$MONTH\"/" params.yaml
+          grep train_month params.yaml
       - name: Retrain (dvc repro)
         run: uv run dvc repro
       - name: Keep it only if it beats the old model on the same days
