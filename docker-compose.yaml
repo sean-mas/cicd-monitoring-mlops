@@ -1,0 +1,116 @@
+# The serving and observability stack:
+#   mlflow      tracking + model registry       http://127.0.0.1:5001
+#   api         prediction service              http://127.0.0.1:8000/docs
+#   monitor     Evidently drift + real error    http://127.0.0.1:8085/health
+#   prometheus  metrics store + alert rules     http://127.0.0.1:9090
+#   grafana     dashboards (admin/admin)        http://127.0.0.1:3000 (GRAFANA_PORT)
+# Training runs on the host (uv run taxi-mlops all) and logs to the mlflow
+# service; api and monitor load the model marked @production from it.
+
+name: cicd-monitoring-mlops
+
+x-image: &image
+  build: .
+  image: cicd-monitoring-mlops:latest
+
+x-model-env: &model-env
+  MLFLOW_TRACKING_URI: http://mlflow:5001
+  REGISTERED_MODEL_NAME: taxi-duration
+  MODEL_ALIAS: production
+
+services:
+  mlflow:
+    <<: *image
+    # Root only here, so the server can create ./mlflow on any host. The api and
+    # monitor, which take outside requests, run as the image's non-root user.
+    user: root
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5001
+      - --backend-store-uri=sqlite:////mlflow/mlflow.db
+      - --artifacts-destination=/mlflow/mlartifacts
+      - --allowed-hosts=localhost:5001,127.0.0.1:5001,mlflow:5001
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ./mlflow:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    <<: *image
+    environment:
+      <<: *model-env
+      MONITOR_URL: http://monitor:8085
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  monitor:
+    <<: *image
+    command: ["uvicorn", "monitor.main:app", "--host", "0.0.0.0", "--port", "8085"]
+    environment:
+      <<: *model-env
+      MONITOR_REPORT_INTERVAL: "10"
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8085/health')"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+    depends_on:
+      - api
+      - monitor
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  grafana:
+    image: grafana/grafana:13.2.3
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/service-health.json
+    ports:
+      # GRAFANA_PORT=3001 docker compose up ... if another Grafana holds 3000.
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
