@@ -1,0 +1,21 @@
+# Everything DVC should re-run training for when it changes.
+data:
+  color: green
+  # The month the model learns from. The drift check bumps this when it retrains.
+  train_month: "2024-01"
+  # Trips from this day of the month on are held back for validation.
+  validation_start_day: 22
+  min_duration_minutes: 1
+  max_duration_minutes: 60
+  min_distance_miles: 0.1
+  max_distance_miles: 100
+
+gate:
+  # A candidate may be at most this much worse (as a share) than production.
+  max_regression: 0.02
+
+drift:
+  # Retrain when at least this share of monitored columns drift...
+  drifted_share_threshold: 0.5
+  # ...or when the real error on new data is this much worse than at training.
+  error_increase_threshold: 0.15

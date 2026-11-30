@@ -1,0 +1,26 @@
+{
+  "mean": {
+    "rmse": 9.058,
+    "mae": 6.5281,
+    "servable": true,
+    "description": "Always guess the average training duration"
+  },
+  "course_driven_distance": {
+    "rmse": 5.2287,
+    "mae": 3.4869,
+    "servable": false,
+    "description": "Course notebook model: zones + driven distance (replay only)"
+  },
+  "booking_linear": {
+    "rmse": 6.7002,
+    "mae": 4.0693,
+    "servable": true,
+    "description": "Zones, pickup hour, weekday + typical zone distance, linear"
+  },
+  "booking_boosting": {
+    "rmse": 6.278,
+    "mae": 3.7486,
+    "servable": true,
+    "description": "Same booking-time inputs, gradient-boosted trees"
+  }
+}

@@ -1,0 +1,108 @@
+# Retrains the model whenever training code, data settings or dependencies change.
+# On a pull request it posts the metric changes as a comment (CML, as in the
+# course) and fails if the new model is worse than production: a PR that makes
+# the model worse goes red, the same way a failing test does.
+name: Train
+
+on:
+  pull_request:
+    paths:
+      - "src/taxi_mlops/**"
+      - "params.yaml"
+      - "dvc.yaml"
+      - "dvc.lock"
+      - "metrics/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/train.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/taxi_mlops/**"
+      - "params.yaml"
+      - "dvc.yaml"
+      - "dvc.lock"
+      - "metrics/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/train.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: train-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # A throwaway tracking store inside the runner, uploaded as an artifact.
+      MLFLOW_TRACKING_URI: sqlite:///mlflow.db
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # dvc metrics diff reads main's metrics from git history
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.5"
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Download the training data and check its hash
+        run: |
+          uv run dvc repro download
+          if ! git diff --quiet dvc.lock; then
+            echo "::error::The downloaded data does not match the hash in dvc.lock."
+            git diff dvc.lock
+            exit 1
+          fi
+
+      - name: Train the model ladder (dvc repro)
+        run: uv run dvc repro
+
+      - name: Quality gate
+        id: gate
+        continue-on-error: true # report first, fail at the end
+        run: uv run taxi-mlops gate --summary report.md
+
+      - name: Compare metrics with main
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'origin/main' || 'HEAD~1' }}
+        run: |
+          {
+            echo ""
+            echo "**Metrics vs \`$BASE\`** (validation RMSE and MAE in minutes)"
+            echo ""
+            uv run dvc metrics diff "$BASE" --md --all
+          } >> report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: iterative/setup-cml@v2.1.0
+        if: github.event_name == 'pull_request'
+      - name: Comment on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cml comment update report.md
+
+      - name: Keep the model, metrics and MLflow runs
+        uses: actions/upload-artifact@v5
+        with:
+          name: training-run
+          path: |
+            models/
+            metrics/
+            mlflow.db
+            mlruns/
+          retention-days: 14
+
+      - name: Fail if the gate failed
+        if: steps.gate.outcome == 'failure'
+        run: |
+          echo "::error::The new model did not pass the quality gate. See the job summary."
+          exit 1
