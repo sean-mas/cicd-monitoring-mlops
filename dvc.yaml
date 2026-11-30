@@ -1,0 +1,43 @@
+# The training pipeline. `dvc repro` re-runs only the stages whose inputs changed.
+# dvc.lock records the hash of every input and output, so a commit pins exactly
+# which data file trained which model.
+stages:
+  download:
+    cmd: taxi-mlops download
+    params:
+      - data.color
+      - data.train_month
+    outs:
+      - data/raw/${data.color}_tripdata_${data.train_month}.parquet
+
+  prepare:
+    cmd: taxi-mlops prepare
+    deps:
+      - data/raw/${data.color}_tripdata_${data.train_month}.parquet
+      - src/taxi_mlops/data.py
+    params:
+      - data
+    outs:
+      - data/processed/train.parquet
+      - data/processed/validation.parquet
+
+  train:
+    cmd: taxi-mlops train
+    deps:
+      - data/processed/train.parquet
+      - data/processed/validation.parquet
+      - src/taxi_mlops/features.py
+      - src/taxi_mlops/models.py
+      - src/taxi_mlops/train.py
+      - src/taxi_mlops/drift.py
+    outs:
+      - models/model.skops
+      - models/reference.parquet
+      - models/monitoring.json:
+          cache: false
+      - models/model_info.json
+    metrics:
+      - metrics/candidate.json:
+          cache: false
+      - metrics/ladder.json:
+          cache: false

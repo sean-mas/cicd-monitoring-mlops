@@ -1,6 +1,7 @@
 [project]
-name = "mle-mlops-project"
-version = "0.1.0"
+name = "cicd-monitoring-mlops"
+version = "1.0.0"
+description = "A taxi trip-duration model inside a full MLOps loop: DVC, MLflow, GitHub Actions, FastAPI, Evidently, Prometheus and Grafana."
 requires-python = ">=3.13.17"
 dependencies = [
     "click>=8.3.0",
@@ -12,14 +13,26 @@ dependencies = [
     "mlflow>=3.17.2",
     "pandas>=3.0.6,<3.1",
     "prometheus-client>=0.23.1",
+    "prometheus-fastapi-instrumentator>=7.1.0",
     "pydantic>=2.11.4",
     "pyarrow>=25.0.1",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.2",
     "requests>=2.32.5",
     "scikit-learn>=1.9.1",
     "skops>=0.16.0",
     "uvicorn>=0.38.0",
 ]
+
+[project.scripts]
+taxi-mlops = "taxi_mlops.cli:cli"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "taxi_mlops"
 
 [dependency-groups]
 dev = [
@@ -28,7 +41,29 @@ dev = [
     "ipywidgets>=8.1.9",
     # MLflow records pip's version when packaging the notebook model.
     "pip>=26.0",
+    "pytest>=9.0.0",
+    "ruff>=0.15.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The API (app/) and monitor (monitor/) packages sit at the repo root next to src/.
+pythonpath = ["."]
+markers = [
+    "integration: needs the downloaded taxi data or the running stack",
+]
+
+[tool.ruff]
+# Data folders and the teacher's reference example are not project code.
+extend-exclude = ["mlflow", "data", "solution", "*.ipynb"]
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+# Without this, a ./mlflow data folder makes ruff treat mlflow as project code.
+known-third-party = ["mlflow"]
+known-first-party = ["taxi_mlops", "app", "monitor"]
 
 [tool.rumdl]
 disable = ["MD013"]
