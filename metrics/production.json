@@ -1,10 +1,10 @@
 {
   "model": "booking_boosting",
-  "train_month": "2024-01",
-  "rmse": 6.278,
-  "mae": 3.7486,
-  "baseline_rmse": 9.058,
-  "train_rows": 34810,
-  "validation_rows": 17574,
-  "registry_version": "1"
+  "train_month": "2025-06",
+  "rmse": 7.1914,
+  "mae": 4.3225,
+  "baseline_rmse": 9.9733,
+  "train_rows": 31811,
+  "validation_rows": 13582,
+  "registry_version": "promote after merge"
 }
