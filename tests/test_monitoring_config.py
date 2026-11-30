@@ -56,3 +56,11 @@ def test_every_metric_used_by_dashboards_and_alerts_exists_in_code():
     assert not missing, (
         f"Dashboards or alerts use metrics the code never defines: {missing}"
     )
+
+
+def test_every_workflow_file_is_valid_yaml_with_jobs():
+    for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text())
+        assert workflow.get("jobs"), path.name
+        # PyYAML reads the key "on" as True.
+        assert workflow.get(True) or workflow.get("on"), path.name
