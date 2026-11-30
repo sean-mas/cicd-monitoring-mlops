@@ -24,7 +24,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
       - name: Install a headless browser for screenshots
-        run: npx -y playwright@1.49.1 install --with-deps chromium
+        run: npx -y playwright@1.64.1 install --with-deps chromium
       - name: Build and start MLflow
         run: docker compose build && docker compose up -d --wait mlflow
       - name: Train, gate and promote
@@ -44,7 +44,7 @@ jobs:
           jq -r '.data.alerts[] | "\(.labels.alertname): \(.state)"' evidence/alerts.json | tee evidence/alerts.txt
       - name: Screenshot the dashboards
         run: |
-          shot() { npx -y playwright@1.49.1 screenshot --browser chromium --viewport-size "1600,1250" --wait-for-timeout 9000 "$1" "$2"; }
+          shot() { npx -y playwright@1.64.1 screenshot --browser chromium --viewport-size "1600,1250" --wait-for-timeout 12000 "$1" "$2"; }
           shot "http://127.0.0.1:3000/d/taxi-model?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-model-and-data.png
           shot "http://127.0.0.1:3000/d/taxi-service?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-service-health.png
           shot "http://127.0.0.1:9090/alerts" evidence/prometheus-alerts.png
