@@ -175,10 +175,7 @@ def train(train: pd.DataFrame, validation: pd.DataFrame) -> dict:
         "model_id": logged.model_id,
         "tracking_uri": mlflow.get_tracking_uri(),
     }
-    ladder = {
-        name: {k: r[k] for k in ("rmse", "mae", "servable", "description")}
-        for name, r in results.items()
-    }
+    ladder = {name: {k: r[k] for k in ("rmse", "mae")} for name, r in results.items()}
     config.CANDIDATE_METRICS_PATH.write_text(
         json.dumps(candidate_metrics, indent=2) + "\n"
     )

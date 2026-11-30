@@ -1,0 +1,68 @@
+# Three layers: is the service healthy, is the data still normal, is the model
+# still right. `for:` makes a condition hold that long before the alert fires,
+# so one noisy scrape never pages anyone.
+groups:
+  - name: service
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: {severity: critical, layer: service}
+        annotations:
+          summary: "The prediction API is not answering Prometheus."
+          description: "Nothing else on the dashboards can be trusted while this fires."
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="api", handler="/predict", status="5xx"}[2m]))
+            / sum(rate(http_requests_total{job="api", handler="/predict"}[2m])) > 0.02
+        for: 5m
+        labels: {severity: critical, layer: service}
+        annotations:
+          summary: "More than 2% of predictions fail with a server error."
+      - alert: SlowPredictions
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="api", handler="/predict"}[2m]))
+          ) > 0.3
+        for: 5m
+        labels: {severity: warning, layer: service}
+        annotations:
+          summary: "p95 prediction latency is above 300 ms."
+
+  - name: data-and-model
+    rules:
+      - alert: MonitorDown
+        expr: up{job="monitor"} == 0
+        for: 1m
+        labels: {severity: warning, layer: data}
+        annotations:
+          summary: "The drift monitor is not answering; drift panels are frozen."
+      - alert: MonitoringStale
+        # Traffic arrives, but no drift report for 2 minutes: the monitor is stuck.
+        expr: |
+          (time() - evidently_last_report_timestamp_seconds > 120)
+            and (time() - evidently_last_event_timestamp_seconds < 60)
+        for: 1m
+        labels: {severity: warning, layer: data}
+        annotations:
+          summary: "Predictions arrive but no drift report for 2 minutes."
+          description: "A stopped monitor looks exactly like 'no drift'. This alert tells them apart."
+      - alert: PredictionDrift
+        expr: evidently_prediction_drift > 0.1
+        for: 2m
+        labels: {severity: warning, layer: data}
+        annotations:
+          summary: "The model's answers differ from training (Wasserstein {{ $value | printf \"%.2f\" }} > 0.1)."
+      - alert: InputDrift
+        expr: evidently_drifted_columns_share >= 0.5
+        for: 2m
+        labels: {severity: warning, layer: data}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of monitored columns drift: traffic no longer looks like training."
+      - alert: ModelErrorRising
+        # The only alert that proves the answers got worse; needs real durations.
+        expr: monitor_rolling_mae_minutes > 1.25 * monitor_reference_mae_minutes
+        for: 2m
+        labels: {severity: critical, layer: model}
+        annotations:
+          summary: "Real error is {{ $value | printf \"%.1f\" }} min, more than 25% above the training MAE."

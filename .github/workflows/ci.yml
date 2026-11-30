@@ -1,5 +1,8 @@
-# Runs on every pull request and on main: lint and tests with small hand-made
-# data, so CI needs no download and no MLflow server.
+# Runs on every pull request and on main. Three jobs, fastest first:
+#   test   lint + unit/API/monitor tests with fake models (no download, no MLflow)
+#   config promtool checks the Prometheus config and alert rules; compose file parses
+#   stack  trains a real model, starts all five services, replays traffic, and checks
+#          through Prometheus and Grafana that every signal arrives
 name: CI
 
 on:
@@ -31,3 +34,48 @@ jobs:
         run: uv run ruff format --check .
       - name: Tests
         run: uv run pytest -v
+
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check Prometheus config and alert rules
+        run: >
+          docker run --rm --entrypoint promtool
+          -v "$PWD/monitoring/prometheus:/p:ro" prom/prometheus:v3.15.0
+          check config /p/prometheus.yml
+      - name: Check the Compose file
+        run: docker compose config --quiet
+
+  stack:
+    needs: [test, config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MLFLOW_TRACKING_URI: http://127.0.0.1:5001
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.5"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Build the image
+        run: docker compose build
+      - name: Start MLflow
+        run: docker compose up -d --wait mlflow
+      - name: Train, gate and promote a real model
+        run: uv run taxi-mlops all
+      - name: Start the API, monitor, Prometheus and Grafana
+        run: docker compose up -d --wait
+      - name: Replay 1,200 February trips
+        run: uv run taxi-mlops replay -n 1200 --rate 60
+      - name: Check every signal arrives
+        run: uv run taxi-mlops check-stack --min-requests 1200
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Stop
+        if: always()
+        run: docker compose down -v

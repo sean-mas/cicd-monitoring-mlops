@@ -1,0 +1,20 @@
+# Prometheus pulls /metrics from each service every 5 seconds and evaluates
+# the alert rules in alerts.yml. Alerts show in Prometheus and Grafana; no
+# notification channel is configured (local demo, nobody to page).
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ["api:8000"]
+  - job_name: monitor
+    static_configs:
+      - targets: ["monitor:8085"]
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

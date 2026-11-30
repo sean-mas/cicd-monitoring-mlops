@@ -1,0 +1,126 @@
+# Monthly: does the newest TLC month still look like the training data, and is
+# the model still right on it? If either check fails, retrain on that month and,
+# if the new model beats the old one on the same days, open a pull request.
+# A person merges it; the robot never ships a model on its own.
+name: Drift check
+
+on:
+  schedule:
+    - cron: "0 6 3 * *" # 06:00 UTC on the 3rd of each month
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Month to check, YYYY-MM (empty = newest published)"
+        required: false
+        default: ""
+      scenario:
+        description: "Simulated shift (only 'normal' can open a retrain PR)"
+        type: choice
+        options: [normal, night, slowdown]
+        default: normal
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      month: ${{ steps.month.outputs.month }}
+      retrain: ${{ steps.check.outputs.retrain }}
+      late_days_rmse: ${{ steps.check.outputs.late_days_rmse }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.5"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Pick the month
+        id: month
+        env:
+          REQUESTED: ${{ inputs.month }}
+        run: |
+          if [ -n "$REQUESTED" ]; then
+            echo "month=$REQUESTED" >> "$GITHUB_OUTPUT"
+          else
+            uv run taxi-mlops latest-month --github-output "$GITHUB_OUTPUT"
+          fi
+      - name: Rebuild the current model from params.yaml
+        env:
+          MLFLOW_TRACKING_URI: sqlite:///mlflow.db
+        run: uv run dvc repro
+      - name: Check drift and real error
+        id: check
+        run: >
+          uv run taxi-mlops drift-check
+          --month "${{ steps.month.outputs.month }}"
+          --scenario "${{ inputs.scenario || 'normal' }}"
+          --summary "$GITHUB_STEP_SUMMARY"
+          --github-output "$GITHUB_OUTPUT"
+      - name: Keep the Evidently report
+        uses: actions/upload-artifact@v5
+        with:
+          name: drift-report-${{ steps.month.outputs.month }}
+          path: reports/
+          retention-days: 30
+
+  retrain:
+    needs: check
+    # Simulated scenarios demonstrate the alarm; only real data may retrain.
+    if: needs.check.outputs.retrain == 'true' && (inputs.scenario || 'normal') == 'normal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      MONTH: ${{ needs.check.outputs.month }}
+      OLD_RMSE: ${{ needs.check.outputs.late_days_rmse }}
+      MLFLOW_TRACKING_URI: sqlite:///mlflow.db
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.5"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Point training at the new month
+        run: sed -i "s/^  train_month: .*/  train_month: \"$MONTH\"/" params.yaml
+      - name: Retrain (dvc repro)
+        run: uv run dvc repro
+      - name: Keep it only if it beats the old model on the same days
+        run: |
+          NEW_RMSE=$(jq .rmse metrics/candidate.json)
+          {
+            echo "### Retrain on $MONTH"
+            echo ""
+            echo "| Model | RMSE on $MONTH, days 22+ |"
+            echo "|---|---:|"
+            echo "| Current model | $OLD_RMSE |"
+            echo "| Retrained on $MONTH | $NEW_RMSE |"
+          } | tee retrain.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(echo "$NEW_RMSE < $OLD_RMSE" | bc -l)" != "1" ]; then
+            echo "::error::Retraining did not beat the current model; no pull request."
+            exit 1
+          fi
+      - name: Open the retrain pull request
+        id: pr
+        continue-on-error: true # needs "Allow GitHub Actions to create pull requests"
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: retrain/${{ env.MONTH }}
+          commit-message: "Retrain on ${{ env.MONTH }} after the drift check"
+          title: "Retrain on ${{ env.MONTH }}: drift check recommends it"
+          body-path: retrain.md
+          add-paths: |
+            params.yaml
+            dvc.lock
+            metrics/*.json
+            models/monitoring.json
+      - name: Explain if the pull request could not be opened
+        if: steps.pr.outcome == 'failure'
+        run: |
+          echo "::warning::Branch retrain/$MONTH may be pushed, but the PR was not opened. Enable Settings > Actions > General > 'Allow GitHub Actions to create and approve pull requests'."
+          echo "Open it by hand: ${{ github.server_url }}/${{ github.repository }}/compare/main...retrain/$MONTH" >> "$GITHUB_STEP_SUMMARY"
