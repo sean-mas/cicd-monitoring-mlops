@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: cicd-monitoring-mlops
+    folder: Taxi model
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
