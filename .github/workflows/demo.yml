@@ -42,12 +42,20 @@ jobs:
           curl -s http://127.0.0.1:8085/drift > evidence/monitor-drift.json
           curl -s http://127.0.0.1:8085/report > evidence/monitor-evidently-report.html
           jq -r '.data.alerts[] | "\(.labels.alertname): \(.state)"' evidence/alerts.json | tee evidence/alerts.txt
+      - name: Record an example prediction request
+        run: |
+          body='{"PULocationID": 74, "DOLocationID": 42, "pickup_datetime": "2024-02-15T17:30:00"}'
+          echo "$body" > evidence/predict-request.json
+          curl -s -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' -d "$body" | jq . | tee evidence/predict-response.json
       - name: Screenshot the dashboards
         run: |
           shot() { npx -y playwright@1.64.1 screenshot --browser chromium --viewport-size "1600,1250" --wait-for-timeout 12000 "$1" "$2"; }
           shot "http://127.0.0.1:3000/d/taxi-model?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-model-and-data.png
           shot "http://127.0.0.1:3000/d/taxi-service?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-service-health.png
           shot "http://127.0.0.1:9090/alerts" evidence/prometheus-alerts.png
+          shot "http://127.0.0.1:5001/#/experiments/1" evidence/mlflow-runs.png
+          shot "http://127.0.0.1:5001/#/models/taxi-duration" evidence/mlflow-registry.png
+          shot "http://127.0.0.1:8085/report" evidence/evidently-report.png
       - name: Batch drift reports (Evidently HTML)
         run: |
           uv run taxi-mlops drift-check --month 2024-02 --summary "$GITHUB_STEP_SUMMARY"
