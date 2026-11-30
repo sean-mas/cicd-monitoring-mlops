@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A taxi model that watches itself</title>
+<!-- Source of docs/presentation.pdf. Rebuild with:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+       --no-pdf-header-footer --print-to-pdf=docs/presentation.pdf docs/slides/presentation.html
+     Every number here comes from metrics/*.json, docs/results/drift-checks.json or a CI run. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #131b27; --panel: #1b2533; --ink: #f1f3f6; --muted: #a3afbf;
+    --accent: #3cc9b8; --warn: #f2a33a; --bad: #ef7a5a; --good: #7cc48a; --line: #2a3647;
+    --display: "Space Grotesk", system-ui, sans-serif;
+    --body: "Inter", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); }
+  body { font-family: var(--body); color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; padding: 60px 80px; position: relative; overflow: hidden;
+           page-break-after: always; break-after: page; display: flex; flex-direction: column; gap: 24px; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .eyebrow { font-family: var(--display); font-weight: 600; font-size: 19px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .bar { width: 100px; height: 6px; border-radius: 3px; background: var(--accent); }
+  h1 { font-family: var(--display); font-weight: 700; font-size: 64px; line-height: 1.08; margin: 0; }
+  h2 { font-family: var(--display); font-weight: 700; font-size: 40px; line-height: 1.15; margin: 0; }
+  h3 { font-family: var(--display); font-weight: 600; font-size: 21px; margin: 0 0 10px; color: var(--accent); }
+  p, li { font-size: 21px; line-height: 1.45; margin: 0; }
+  .muted { color: var(--muted); }
+  .sub { font-size: 27px; color: var(--muted); }
+  ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 9px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; flex: 1; min-height: 0; }
+  .footer { position: absolute; left: 80px; right: 80px; bottom: 24px; display: flex; justify-content: space-between; font-size: 15px; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 19px; }
+  td, th { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-family: var(--display); font-weight: 600; font-size: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.win td { color: var(--accent); font-weight: 600; }
+  tr.dim td { color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 15px; font-weight: 600; }
+  .pill.bad { background: rgba(239,122,90,.18); color: var(--bad); }
+  .pill.good { background: rgba(124,196,138,.18); color: var(--good); }
+  .pill.warn { background: rgba(242,163,58,.18); color: var(--warn); }
+  .zones { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 16px; }
+  .zone { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+  .zone .z { font-family: var(--mono); font-size: 13px; letter-spacing: .08em; color: var(--accent); }
+  .node { background: #222e3f; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 16px; line-height: 1.3; }
+  .node b { font-family: var(--display); font-size: 17px; display: block; }
+  .node span { color: var(--muted); font-size: 14px; }
+  .down { color: var(--accent); text-align: center; font-size: 18px; line-height: 1; }
+  .loop { border: 1px dashed var(--warn); border-radius: 10px; padding: 12px 16px; font-size: 17px; color: var(--ink); }
+  .loop b { color: var(--warn); }
+  .shot { border-radius: 10px; border: 1px solid var(--line); width: 100%; display: block; object-position: top; }
+  .comment { background: #0d1117; border: 1px solid #30363d; border-radius: 10px; padding: 16px 20px; font-size: 16px; line-height: 1.5; color: #e6edf3; }
+  .comment .who { font-size: 14px; color: #8b949e; margin-bottom: 8px; }
+  .comment table { font-size: 15px; } .comment td, .comment th { padding: 5px 8px; border-color: #30363d; }
+  .wf { display: grid; grid-template-columns: 170px 1fr; gap: 6px 14px; font-size: 18px; align-items: baseline; }
+  .wf .n { font-family: var(--mono); font-size: 16px; color: var(--accent); }
+  .big { font-family: var(--display); font-weight: 700; font-size: 54px; line-height: 1; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat .lbl { font-size: 15px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide" style="justify-content:center">
+  <div class="bar"></div>
+  <div class="eyebrow">MLOps project · Spiced Academy MLE</div>
+  <h1>A taxi model that<br>watches itself</h1>
+  <p class="sub">Versioned data, training in CI, a quality gate,<br>and monitoring that knows drift from being wrong</p>
+  <p class="muted" style="position:absolute;left:80px;bottom:60px;font-size:19px">Sean Kress · DVC · MLflow · GitHub Actions · FastAPI · Evidently · Prometheus · Grafana</p>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="eyebrow">The brief, and what I added</div>
+  <h2>From a notebook to a loop that runs itself</h2>
+  <div class="cols">
+    <div>
+      <h3>The brief</h3>
+      <ul>
+        <li>Refactor the taxi notebook into reusable code</li>
+        <li>Version the data with DVC, track runs in MLflow</li>
+        <li>Retrain automatically with GitHub Actions</li>
+        <li>Serve the model through an API</li>
+        <li>Monitor with Evidently, Prometheus and Grafana</li>
+        <li class="muted">Bonus: shifted batch, retrain on drift</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What I added</h3>
+      <ul>
+        <li>A <b>quality gate</b>: a PR that makes the model worse goes red</li>
+        <li>Drift thresholds <b>calibrated</b> on the training data</li>
+        <li><b>Real error</b> from delayed labels, next to drift</li>
+        <li>A monthly check that opens a <b>retrain pull request</b></li>
+        <li>CI that starts all <b>five services</b> and checks every signal</li>
+        <li>Only features known <b>at booking time</b></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>2</span></div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="eyebrow">How it works</div>
+  <h2>One loop, three zones</h2>
+  <div class="zones">
+    <div class="zone">
+      <span class="z">BUILD · GITHUB ACTIONS + DVC</span>
+      <div class="node"><b>Public TLC data</b><span>January 2024, 52,384 clean trips</span></div>
+      <div class="down">↓</div>
+      <div class="node"><b>dvc repro</b><span>download → prepare → train, hashes in dvc.lock</span></div>
+      <div class="down">↓</div>
+      <div class="node"><b>Quality gate → MLflow registry</b><span>taxi-duration @production</span></div>
+    </div>
+    <div class="zone">
+      <span class="z">SERVE · DOCKER COMPOSE</span>
+      <div class="node"><b>FastAPI</b><span>loads @production once, /predict</span></div>
+      <div class="down">↓ every prediction</div>
+      <div class="node"><b>Monitor</b><span>Evidently on the last 1,000 predictions + real durations</span></div>
+    </div>
+    <div class="zone">
+      <span class="z">WATCH · OBSERVABILITY</span>
+      <div class="node"><b>Prometheus</b><span>scrapes every 5 s, 8 alert rules</span></div>
+      <div class="down">↓</div>
+      <div class="node"><b>Grafana</b><span>2 dashboards, provisioned from git</span></div>
+    </div>
+  </div>
+  <div class="loop"><b>The loop:</b> every month <code>drift-check.yml</code> scores the newest data. If the traffic changed or the error rose, it retrains and opens a pull request. A person merges it.</div>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>3</span></div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="eyebrow">GitHub Actions</div>
+  <h2>A PR that makes the model worse goes red</h2>
+  <div class="cols" style="grid-template-columns:0.9fr 1.1fr">
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="wf">
+        <span class="n">ci.yml</span><span>every PR: tests, promtool, then all 5 services, replay, check every signal</span>
+        <span class="n">train.yml</span><span>training code or data changes: <code>dvc repro</code>, gate, metric comment</span>
+        <span class="n">drift-check.yml</span><span>monthly: drift + real error, retrain PR</span>
+        <span class="n">demo.yml</span><span>on demand: full stack, screenshots as evidence</span>
+      </div>
+      <p class="muted" style="font-size:18px">The gate: beat "always guess the average", and stay within 2% of production. Written before any model was trained.</p>
+    </div>
+    <div class="comment">
+      <div class="who">github-actions commented on pull request #1</div>
+      <b>Quality gate ✅ passed</b>
+      <ul style="font-size:15px;gap:2px;margin:6px 0 10px">
+        <li style="font-size:15px">Beats the average-guess baseline (6.278 &lt; 9.058).</li>
+        <li style="font-size:15px">Within 2% of production (6.278 vs 6.278, limit 6.404).</li>
+      </ul>
+      <b>Metrics vs origin/main</b>
+      <table>
+        <tr><th>Metric</th><th class="num">main</th><th class="num">PR</th></tr>
+        <tr><td>booking_boosting.rmse</td><td class="num">6.278</td><td class="num">6.278</td></tr>
+        <tr><td>booking_linear.rmse</td><td class="num">6.7002</td><td class="num">6.7002</td></tr>
+        <tr><td>mean.rmse</td><td class="num">9.058</td><td class="num">9.058</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>4</span></div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="eyebrow">The model</div>
+  <h2>What the model is allowed to know</h2>
+  <div class="cols" style="grid-template-columns:1.15fr 0.85fr">
+    <table>
+      <tr><th>Model (validated on 22–31 Jan)</th><th class="num">RMSE min</th><th class="num">MAE min</th></tr>
+      <tr><td>Always guess the average</td><td class="num">9.06</td><td class="num">6.53</td></tr>
+      <tr class="dim"><td>Course model, driven distance <span class="pill bad">not served</span></td><td class="num">5.23</td><td class="num">3.49</td></tr>
+      <tr><td>Booking-time, linear</td><td class="num">6.70</td><td class="num">4.07</td></tr>
+      <tr class="win"><td>Booking-time, gradient boosting ✓</td><td class="num">6.28</td><td class="num">3.75</td></tr>
+    </table>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <p>The notebook's <code>trip_distance</code> is what the taximeter measured <b>during</b> the trip. A booking app can't send it.</p>
+      <p>So the served model uses pickup zone, dropoff zone, hour and weekday, plus the typical distance between the zones.</p>
+      <p class="muted" style="font-size:18px">31% better than guessing; the training job takes about a minute, so CI retrains on every PR.</p>
+    </div>
+  </div>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>5</span></div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="eyebrow">Observability</div>
+  <h2>Three questions, three layers</h2>
+  <div class="cols" style="grid-template-columns:0.8fr 1.2fr;gap:32px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div><h3>Is the API healthy?</h3><p style="font-size:18px">Requests, errors, p95 latency (instrumentator)</p></div>
+      <div><h3>What is the model saying?</h3><p style="font-size:18px">Predicted minutes, model version, rejected input</p></div>
+      <div><h3>Is it still right?</h3><p style="font-size:18px">Evidently drift on 1,000 predictions, and real error once the true duration comes back</p></div>
+      <p class="muted" style="font-size:17px">With 265 zones, a sample of the training month already scores above Evidently's default 0.1. Thresholds are calibrated on that noise, so normal traffic doesn't trip the alarm.</p>
+    </div>
+    <img class="shot" style="max-height:470px;object-fit:contain" src="../images/grafana-service-health.png" alt="Grafana service health dashboard">
+  </div>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>6</span></div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="eyebrow">Drift demo</div>
+  <h2>Drift is not the same as being wrong</h2>
+  <div style="display:grid;grid-template-columns:0.9fr 1.1fr;gap:28px;align-items:start">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <table>
+        <tr><th>New data</th><th class="num">Drifted</th><th class="num">Error</th><th>Verdict</th></tr>
+        <tr><td>Feb 2024</td><td class="num">0 / 5</td><td class="num">−3%</td><td><span class="pill good">keep</span></td></tr>
+        <tr><td>Night trips only</td><td class="num">4 / 5</td><td class="num">+14%</td><td><span class="pill warn">drift</span></td></tr>
+        <tr><td>Slowdown ×1.4</td><td class="num">0 / 5</td><td class="num">+73%</td><td><span class="pill bad">error</span></td></tr>
+        <tr><td>June 2025, real</td><td class="num">0 / 5</td><td class="num">+23%</td><td><span class="pill bad">retrain</span></td></tr>
+      </table>
+      <p style="font-size:18px">June 2025 looks normal to every drift check. Only the real error shows the model got worse. Retraining on June cuts the error from <b>7.75 to 7.19 min</b>.</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <img class="shot" src="../images/grafana-drift-vs-error.png" alt="Grafana: drift per column and real error during the replay">
+      <p class="muted" style="font-size:15px">Live replay in CI, phases marked in orange: normal → night (drift spikes) → slowdown (drift calm, real error +87%, alert fires).</p>
+    </div>
+  </div>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>7</span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="eyebrow">What I learned, and what's next</div>
+  <h2>Watch the answers, not just the inputs</h2>
+  <div class="cols">
+    <div>
+      <h3>Learned</h3>
+      <ul>
+        <li>Default drift thresholds would cry wolf on normal traffic</li>
+        <li>Labels catch what drift can't, but they arrive late</li>
+        <li>A green API proves it runs, not that it's right</li>
+        <li>Automation should open a PR, not ship a model</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Next</h3>
+      <ul>
+        <li>Send alerts to Slack (Alertmanager)</li>
+        <li>Deploy to the cloud, keep the dashboards live</li>
+        <li>Canary: route 10% of traffic to a new model first</li>
+        <li>Store daily drift reports for the long view</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted" style="font-size:19px">Code, decisions and CI runs: github.com/sean-mas/cicd-monitoring-mlops · Thank you, questions?</p>
+  <div class="footer"><span>cicd-monitoring-mlops</span><span>8</span></div>
+</section>
+
+</body>
+</html>

@@ -1,173 +1,232 @@
-# MLOps Project
+# CI/CD and Monitoring for an ML Model
 
-Use this repository as a **template** for your MLOps project. You will turn a notebook-based taxi trip-duration model into a reproducible MLOps workflow. You version training data with DVC, track runs with MLflow, automate training with GitHub Actions, serve predictions through an API, and monitor the system with Evidently, Prometheus, and Grafana.
+[![CI](https://github.com/sean-mas/cicd-monitoring-mlops/actions/workflows/ci.yml/badge.svg)](https://github.com/sean-mas/cicd-monitoring-mlops/actions/workflows/ci.yml)
+[![Train](https://github.com/sean-mas/cicd-monitoring-mlops/actions/workflows/train.yml/badge.svg)](https://github.com/sean-mas/cicd-monitoring-mlops/actions/workflows/train.yml)
+[![Drift check](https://github.com/sean-mas/cicd-monitoring-mlops/actions/workflows/drift-check.yml/badge.svg)](https://github.com/sean-mas/cicd-monitoring-mlops/actions/workflows/drift-check.yml)
 
-The training notebook is included so you can start from the model used in the monitoring lesson. Keep your project small and use pull requests in your own repository to track your work, even when working alone.
+A small taxi trip-duration model inside a complete MLOps loop. The data is versioned with DVC. Every training change is retrained in GitHub Actions and checked by a quality gate. The winning model is promoted in the MLflow registry and served by FastAPI. A monitor service, Prometheus and Grafana watch the service, the data and the model's real error. Once a month a workflow checks the newest data and opens a retraining pull request when the model has fallen behind.
 
-## Learning Objectives
+**Result:** the drift checks and the real-error check catch different problems. Night-only traffic makes 4 of 5 monitored columns drift. June 2025 passes every drift check, yet the model's error there is **23% higher** than at training. Only the real-error check catches that. Retraining on June brings the error from 7.75 to 7.19 minutes.
 
-By the end of this repository, you should be able to:
+[Context](#context) · [Results](#results) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Observability](#observability) · [GitHub Actions](#github-actions) · [Decisions](docs/decisions.md) · [Limitations](#limitations) · [Review questions](#review-questions) · [Presentation](docs/presentation.pdf)
 
-- Convert notebook experimentation into reusable training code.
-- Automate retraining with GitHub Actions.
-- Version training data and model artifacts with DVC and MLflow.
-- Serve a trained model through an API.
-- Monitor model behavior, data quality and operational metrics with an observability stack.
+![Grafana: drift and real error during a replay of normal, night and slowdown traffic](docs/images/grafana-model-and-data.png)
 
-## Learning Path
+## Context
 
-| File / Folder | Description |
+- **What it is:** the final project of the MLOps module in the Machine Learning Engineering course by Spiced Academy (neuefische), built in November 2026. Part 2 after [end-to-end-ml-microservice](https://github.com/sean-mas/end-to-end-ml-microservice), which trained and served a model. This one covers what happens after launch.
+- **The brief:** turn the course's taxi notebook into reusable code, version the training data with DVC, track runs with MLflow, retrain with GitHub Actions, serve the model through an API, and monitor it with Evidently, Prometheus and Grafana. Bonus: compare a normal and a shifted request batch, and retrain when the data drifts.
+- **What I added:**
+  - a quality gate that fails a pull request when the new model is worse than production;
+  - drift thresholds calibrated on the training data, because Evidently's defaults flag normal traffic as drifted (see [Observability](#observability));
+  - the model's real error, measured from delayed labels, next to the drift scores;
+  - a monthly drift check that retrains and opens a pull request instead of shipping a model by itself;
+  - CI that starts all five services, replays traffic and checks every signal end to end;
+  - only features known when a trip is booked (the notebook's distance column is measured during the trip).
+- **How it was built:** with [Claude Code](https://claude.com/claude-code) as an AI pair programmer. Every choice and trade-off is in [docs/decisions.md](docs/decisions.md) (15 decisions, each with what was not picked).
+
+## Results
+
+### The model: simple on purpose
+
+Trained on NYC green-taxi trips from 1–21 January 2024 (34,810 trips), validated on 22–31 January (17,574 trips). Source: [`metrics/ladder.json`](metrics/ladder.json).
+
+| Model | RMSE (min) | MAE (min) | Served? |
+|---|---:|---:|---|
+| Always guess the average | 9.06 | 6.53 | baseline |
+| Course notebook model: zones + **driven** distance | 5.23 | 3.49 | no: the distance is only known after the trip |
+| Booking-time inputs, linear regression | 6.70 | 4.07 | no |
+| **Booking-time inputs, gradient boosting** | **6.28** | **3.75** | **yes** (31% better than guessing) |
+
+The whole training job, setup included, takes about a minute in GitHub Actions, so it retrains on every pull request that touches training.
+
+### The monitoring: drift and real error catch different things
+
+Batch drift check of each month against the model trained on January 2024. "Error" compares the model's RMSE on the month's late days with its validation RMSE. Source: [`docs/results/drift-checks.json`](docs/results/drift-checks.json), regenerated by `scripts/results.sh`.
+
+| New data | Drifted columns | Error vs training | Verdict |
+|---|---:|---:|---|
+| February 2024 | 0 of 5 | −3% | keep |
+| March 2024 | 1 of 5 | −2% | keep |
+| July 2024 | 0 of 5 | +2% | keep |
+| December 2024 | 0 of 5 | +0% | keep |
+| January 2025 | 0 of 5 | −8% | keep |
+| **June 2025** | **0 of 5** | **+23%** | **retrain** (error only) |
+| February 2024, night trips only (simulated) | 4 of 5 | +14% | drift alarm |
+| February 2024, durations ×1.4 (simulated) | 0 of 5 | +73% | error alarm |
+
+Retraining is recommended at ≥ 50% drifted columns or ≥ +15% error (set in [`params.yaml`](params.yaml) before these runs).
+
+![Grafana: service health during the replay](docs/images/grafana-service-health.png)
+
+## Quick start
+
+Needs [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+git clone https://github.com/sean-mas/cicd-monitoring-mlops.git && cd cicd-monitoring-mlops
+uv sync
+docker compose up -d --wait mlflow      # MLflow on http://127.0.0.1:5001
+uv run taxi-mlops all                   # download → train → gate → register @production
+docker compose up -d --wait             # API, monitor, Prometheus, Grafana
+uv run taxi-mlops replay                # 3,000 February trips at 25 per second
+```
+
+`taxi-mlops all` ends with:
+
+```text
+**Quality gate ✅ passed**
+- Beats the average-guess baseline (6.278 < 9.058).
+- Within 2% of production (6.278 vs 6.278, limit 6.404).
+Registered version 1
+```
+
+Then open:
+
+| What | Where |
 |---|---|
-| [**Project Description**](project-description.md) | Assignment brief, deliverables, and suggested milestones. |
-| [**01 - Train an ML Model**](01-train-ml-model.ipynb) | Supplied taxi training notebook to refactor into reusable Python code. |
+| Grafana dashboards (no login needed) | <http://127.0.0.1:3000> |
+| API docs | <http://127.0.0.1:8000/docs> |
+| Latest drift verdict / Evidently report | <http://127.0.0.1:8085/drift> · <http://127.0.0.1:8085/report> |
+| Prometheus alerts | <http://127.0.0.1:9090/alerts> |
+| MLflow runs and registry | <http://127.0.0.1:5001> |
 
-### Additional Folders and Files
+To see the alerts fire, run `scripts/demo.sh`. It replays normal, night-only and slowed-down traffic (about 7.5 minutes) and marks each phase on the dashboards. `uv run taxi-mlops check-stack` checks that every signal arrives. If another Grafana already uses port 3000, start with `GRAFANA_PORT=3001`.
 
-| File / Folder | Description |
-|---|---|
-| [**assets**](assets/) | Visual aids referenced in the repository. |
-| [**solution/README.md**](solution/README.md) | Optional reference workflow using Iris, DVC, MLflow, FastAPI, and monitoring. |
-| [**solution/src**](solution/src/) | Data preparation, training, API, and report scripts for the reference solution. |
-| [**solution/monitoring**](solution/monitoring/) | Prometheus configuration and provisioned Grafana dashboard. |
-| [**solution/docker-compose.yaml**](solution/docker-compose.yaml) | The three-service reference stack. |
-| [**.github/workflows/reference-solution.yaml**](.github/workflows/reference-solution.yaml) | Existing workflow that validates the reference pipeline and API. |
-| [**pyproject.toml**](pyproject.toml) | Project configuration and dependencies. |
-| [**uv.lock**](uv.lock) | Dependency lock file shared by the notebook and reference solution. |
-
-The starter notebook comes from [mle-monitoring-in-ml](https://github.com/neuefische/mle-monitoring-in-ml/blob/2a805a98f7d6cf2266b291c0984c98f93bc6d9d3/01-train-ml-model.ipynb). The Iris solution illustrates the operational workflow; it is not a replacement for refactoring your taxi model.
-
-## Project Flow
+## How it works
 
 ```mermaid
-flowchart TD
-    A["Training data"] --> B["DVC versioning"]
-    B --> C["GitHub Actions training job"]
-    C --> D["MLflow run tracking"]
-    C --> E["Trained model artifact"]
-    E --> F["Prediction API"]
-    F --> G["Prometheus metrics"]
-    F --> H["Evidently monitoring"]
-    G --> I["Grafana dashboards"]
-    H --> J["HTML drift report"]
+flowchart LR
+  subgraph BUILD["Build: GitHub Actions + DVC"]
+    D[("TLC green taxi<br/>public parquet")] --> P["dvc repro<br/>download → prepare → train"]
+    P --> G{"Quality gate"}
+  end
+  G -- pass --> R[("MLflow registry<br/>@production")]
+  subgraph SERVE["Serve: Docker Compose"]
+    RP["replay client"] -->|POST /predict| A["FastAPI"]
+    A -->|every prediction| M["Monitor<br/>Evidently, 1,000-trip window"]
+    RP -.->|real duration| M
+  end
+  R --> A
+  R -.->|reference data| M
+  subgraph WATCH["Watch"]
+    PR["Prometheus<br/>8 alert rules"] --> GF["Grafana<br/>2 dashboards"]
+  end
+  A -->|/metrics| PR
+  M -->|/metrics| PR
+  DC["drift-check.yml<br/>monthly"] -.->|retrain PR| P
 ```
 
-## Local Data Services
+| Step | Command | What it does |
+|---|---|---|
+| Download | `taxi-mlops download` | Fetches one month from the TLC website; `dvc.lock` records the file's hash |
+| Prepare | `taxi-mlops prepare` | Keeps 1–60 minute, 0.1–100 mile trips in valid zones; days 1–21 train, 22–31 validate |
+| Train | `taxi-mlops train` | Fits four models, logs each to MLflow, picks the winner by a rule set beforehand, saves reference data and calibrated drift thresholds for the monitor |
+| Gate | `taxi-mlops gate` | Fails unless the model beats the average guess and is within 2% of production |
+| Promote | `taxi-mlops promote` | Registers the model and moves the `production` alias |
+| Serve | `docker compose up` | The API and the monitor load the `@production` model and its reference data |
+| Watch | `taxi-mlops replay` | Sends trips to the API and their real durations to the monitor |
 
-The notebook uses a local MLflow SQLite tracking store. The reference solution provides an API, Prometheus, and Grafana through Docker Compose:
+### What the data needed
 
-| Service | Local URL |
-|---|---|
-| Notebook MLflow UI (when started) | <http://127.0.0.1:5000> |
-| Reference prediction API / Swagger UI | <http://127.0.0.1:8000/docs> |
-| Prometheus targets | <http://127.0.0.1:9090/targets> |
-| Grafana | <http://127.0.0.1:3000> |
+| Input | Known when the trip is booked? | Used as |
+|---|---|---|
+| Pickup zone, dropoff zone | yes | categories |
+| Pickup time | yes | hour and weekday |
+| `trip_distance` | **no**: measured by the taximeter during the trip | only to learn the typical distance between two zones from training trips, and in the course comparison model |
+| Fare, tip, dropoff time | no | never |
 
-Grafana's initial local login is `admin` / `admin`. These services and default credentials are for local learning, not public deployment. Follow [solution/README.md](solution/README.md) to start the reference stack.
+## Observability
 
-## Prerequisites
+Three layers, because a model service can fail in three ways:
 
-- **Docker Desktop**: required for the reference monitoring stack and for validating a containerized project. Follow the [installation instructions](https://docs.docker.com/get-docker/) if you do not have it yet. Make sure it is **installed and running** before starting the containers.
+| Question | Signal | Source |
+|---|---|---|
+| Is the API healthy? | requests/s, 5xx share, p50/p95/p99 latency, up | `prometheus-fastapi-instrumentator` |
+| What is the model saying? | predicted-minutes histogram, model version, rejected requests, monitor delivery failures | custom metrics in [`app/metrics.py`](app/metrics.py) |
+| Has the world changed? Is the model still right? | drift score per column, drifted-column count, prediction drift, rolling real MAE, report freshness | [`monitor/`](monitor/) running Evidently 0.7 |
 
-## Setup
+**Calibrated thresholds.** With 265 taxi zones, random 1,000-trip windows from the training month itself score up to 0.13 (pickup zone) and 0.17 (dropoff zone) on Jensen-Shannon distance (95th percentile), above Evidently's default threshold of 0.1. The default would report zone drift on normal traffic all the time. So each input column's threshold is 1.5 × the 95th percentile of its score over 20 random training windows ([`models/monitoring.json`](models/monitoring.json)). The prediction column keeps the course's fixed Wasserstein threshold of 0.1.
 
-Use [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.5 or newer
-and Python 3.13.17 or a newer 3.13 patch release, as defined in
-[`.python-version`](.python-version).
+**Real error.** The replay sends each trip's true duration to the monitor's `/feedback`, which keeps a rolling MAE over the last 1,000 trips. In production the true duration would arrive when the trip ends.
 
-Rebuild existing Docker images with `--pull --no-cache` after this update
-to refresh their system certificates and dependencies.
+**Alert rules** ([`monitoring/prometheus/alerts.yml`](monitoring/prometheus/alerts.yml)), shown in Prometheus and in a table on both dashboards:
 
-> [!NOTE]
-> Throughout these steps, text in angle brackets like `<repo-name>` is a **placeholder**. Replace it, including the `< >` brackets, with your own value. For example, `cd <repo-name>` becomes `cd mle-mlops-project`.
+| Alert | Fires when | For |
+|---|---|---|
+| `ApiDown` | Prometheus can't scrape the API | 1 min |
+| `HighErrorRate` | more than 2% of predictions return 5xx | 5 min |
+| `SlowPredictions` | p95 latency above 300 ms | 5 min |
+| `MonitorDown` | Prometheus can't scrape the monitor | 1 min |
+| `MonitoringStale` | predictions arrive but no drift report for 2 min | 1 min |
+| `PredictionDrift` | prediction drift above 0.1 | 2 min |
+| `InputDrift` | at least half the monitored columns drift | 2 min |
+| `ModelErrorRising` | rolling MAE more than 25% above the training MAE | 2 min |
 
-### 1. Use This Repository as a Template
+No notification channel is configured: this runs locally and there is nobody to page.
 
-Click **Use this template** on GitHub.
+## GitHub Actions
 
-When creating the repository:
+| Workflow | Runs on | What it does |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | every pull request, main | ruff + 33 tests; `promtool` checks the Prometheus config and rules; then trains a real model, starts all five services, replays 1,200 trips and runs `taxi-mlops check-stack` |
+| [`train.yml`](.github/workflows/train.yml) | changes to training code, params, data lock or dependencies | checks the data hash, runs `dvc repro`, runs the gate, posts the metric diff as a pull request comment (CML), keeps the model and MLflow runs as an artifact |
+| [`drift-check.yml`](.github/workflows/drift-check.yml) | 3rd of each month, or by hand | drift + real-error check of the newest month; if needed, retrains and opens a pull request when the new model beats the old one on the same days. Its own comparison goes in the PR body, because PRs opened with the built-in token don't start other workflows |
+| [`demo.yml`](.github/workflows/demo.yml) | by hand | runs the whole stack and the three-phase replay, uploads Grafana and Prometheus screenshots and Evidently reports |
 
-- Set yourself as the **Owner**
-- Choose a repository name
-- Disable **Include all branches**
-- Click **Create repository**
+Data comes from the public TLC URL, and MLflow runs as SQLite inside the runner, so no workflow needs a secret.
 
-> [!IMPORTANT]
-> If you are working in pairs or groups, only **one person** should complete this step.
-
----
-
-### 2. Add Collaborators (Pairs/Groups Only)
-
-If working with teammates:
-
-1. Open the repository on GitHub
-2. Go to **Settings → Collaborators**
-3. Add your teammates as collaborators
-4. Share the repository link with your team
-
-Teammates should accept the invitation before continuing.
-
----
-
-### 3. Clone the Repository
-
-Copy the SSH URL from the **Code** button on GitHub, then run:
+## Tests and checks
 
 ```bash
-git clone <copied-ssh-url>
+uv run pytest            # 33 tests, about 10 s, no download or Docker needed
+uv run ruff check .
 ```
 
-The copied SSH URL will look like `git@github.com:<your-username>/<repo-name>.git`.
+- Data cleaning, features, the gate, scenarios and drift logic use small hand-made data.
+- API tests use a fake model. They check the 422 on a driven distance, the 503 without a model, and that a monitor outage is counted but never breaks a prediction.
+- Monitor tests run real Evidently reports on synthetic windows.
+- `tests/test_monitoring_config.py` fails if a dashboard or alert queries a metric the code doesn't define.
+- `tests/test_claude_md.py` fails if a CLI command or port is missing from `CLAUDE.md`.
 
----
+## Limitations
 
-### 4. Move into the Project Folder and Install Dependencies
+- **Historical replay, not live traffic.** Trips are replayed in random order from past months; real durations are sent right after each prediction instead of when the trip ends.
+- **Simulated scenarios.** "Night only" and "durations ×1.4" are constructed to show each alarm; June 2025 is the real-data example.
+- **Runs locally.** Nothing is deployed; alerts are not sent anywhere.
+- **Modest accuracy.** 6.28 minutes RMSE from zones and time only. The model was kept simple so CI can retrain in seconds.
+- **One month of training data.** The drift check retrains on the newest single month.
+- **Promotion is manual.** CI has no permanent MLflow registry, so after a retrain PR is merged, `taxi-mlops promote` runs against the local registry.
+- **Per-column flags are jumpy.** On normal February windows a single column (usually weekday) sometimes crosses its threshold; the alert needs half the columns, so it stays quiet.
 
-This project uses Python 3.13. The command below installs all dependencies and creates a virtual environment in `.venv/`.
+## Project structure
 
-```bash
-cd <repo-name>
-uv sync
+```text
+.
+├── .github/workflows/   ci, train, drift-check, demo
+├── app/                 FastAPI service and its metrics
+├── monitor/             Evidently monitor service (window, feedback, gauges)
+├── monitoring/          Prometheus config + alert rules, Grafana provisioning + dashboards
+├── src/taxi_mlops/      pipeline, CLI, gate, drift logic, replay
+├── scripts/             demo.sh, results.sh, build_dashboards.py
+├── metrics/             candidate, ladder and production scores (DVC metrics)
+├── models/monitoring.json  calibrated drift thresholds
+├── docs/                decisions, results, slides, speaker notes
+├── dvc.yaml / dvc.lock  the training pipeline and its hashes
+├── params.yaml          month, cleaning bounds, gate and drift thresholds
+└── docker-compose.yaml  mlflow, api, monitor, prometheus, grafana
 ```
 
-The notebook and `solution/` share this environment. Do not create another environment inside `solution/`.
+## Review questions
 
----
+**1. What is the RMSE of your final model?**
+**6.28 minutes** on 22–31 January 2024 (17,574 trips), using only booking-time information; MAE 3.75. Guessing the average gives 9.06. The course model with the driven distance scores 5.23 but can't be used before the trip.
 
-### 5. Create the Environment File
+**2. What would you do differently if you had more time?**
+1. Send alerts to Slack through Alertmanager.
+2. Deploy to a cloud host so the dashboards stay live.
+3. Add a canary step that sends 10% of traffic to a new model before the alias moves.
+4. Store daily drift reports for long-term trends.
+5. Train on several months, so one unusual month weighs less.
 
-Copy the template once:
-
-```bash
-cp .env.example .env
-```
-
-Keep the default local tracking URI for the taxi notebook. The Iris reference solution manages its own tracking store in `solution/mlflow.db`.
-
-> [!CAUTION]
-> Never commit `.env`. It is git-ignored because environment files often hold secrets. Only `.env.example`, with placeholder or default values, belongs in the repository.
-
----
-
-### 6. Open the Repository in VS Code
-
-> [!NOTE]
-> Make sure you open VS Code from the project root so it automatically detects the environment created by `uv sync`.
-
-Launch VS Code in the project root folder:
-
-```bash
-code .
-```
-
-Then open [01-train-ml-model.ipynb](01-train-ml-model.ipynb) and select the Python environment created by `uv sync` as the kernel.
-
-Run the notebook from the project root. Python commands use `uv run`, so the environment is selected automatically; no manual activation is needed.
-
-## References & Further Reading
-
-- [DVC Pipelines](https://dvc.org/doc/user-guide/pipelines): Version training inputs and reproduce dependent stages.
-- [MLflow Model Registry Workflows](https://mlflow.org/docs/latest/ml/model-registry/workflow/): Register models, manage versions, and assign aliases.
-- [Evidently Reports](https://docs.evidentlyai.com/docs/library/report): Compare reference and current datasets and export reports.
-- [Prometheus Overview](https://prometheus.io/docs/introduction/overview/): Understand metric scraping, time series, and PromQL queries.
-- [Grafana Provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/): Load data sources and dashboards from version-controlled files.
+More questions and answers are in the [speaker notes](docs/presentation-notes.md#likely-questions).

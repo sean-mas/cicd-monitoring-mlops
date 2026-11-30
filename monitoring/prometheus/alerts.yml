@@ -39,8 +39,10 @@ groups:
           summary: "The drift monitor is not answering; drift panels are frozen."
       - alert: MonitoringStale
         # Traffic arrives, but no drift report for 2 minutes: the monitor is stuck.
+        # Skips the start-up phase (no report yet while the window fills).
         expr: |
-          (time() - evidently_last_report_timestamp_seconds > 120)
+          (evidently_last_report_timestamp_seconds > 0)
+            and (time() - evidently_last_report_timestamp_seconds > 120)
             and (time() - evidently_last_event_timestamp_seconds < 60)
         for: 1m
         labels: {severity: warning, layer: data}
@@ -61,7 +63,10 @@ groups:
           summary: "{{ $value | humanizePercentage }} of monitored columns drift: traffic no longer looks like training."
       - alert: ModelErrorRising
         # The only alert that proves the answers got worse; needs real durations.
-        expr: monitor_rolling_mae_minutes > 1.25 * monitor_reference_mae_minutes
+        # Only while real durations keep arriving, so it clears when traffic stops.
+        expr: |
+          monitor_rolling_mae_minutes > 1.25 * monitor_reference_mae_minutes
+            and on() sum(rate(monitor_feedback_total[5m])) > 0
         for: 2m
         labels: {severity: critical, layer: model}
         annotations:
