@@ -12,12 +12,14 @@ Precedence: the owner's words in the current session > this file > `~/.claude/CL
 |---|---|
 | Install | `uv sync` |
 | Start MLflow (port 5001) | `docker compose up -d --wait mlflow` |
-| Data → model → registry, one go | `uv run taxi-mlops all` (dvc repro + gate + promote, about 30 s) |
+| Data → model → registry, one go | `uv run taxi-mlops all` (dvc repro + gate + promote) |
 | One stage | `uv run taxi-mlops download`, `uv run taxi-mlops prepare`, `uv run taxi-mlops train`, `uv run taxi-mlops gate`, `uv run taxi-mlops promote` |
 | Start the whole stack | `docker compose up -d --wait`; after a promotion: `docker compose restart api monitor` |
 | Send traffic | `uv run taxi-mlops replay` (normal), `--scenario night` (input drift), `--scenario slowdown` (real error rises, no drift) |
 | Check the stack end to end | `uv run taxi-mlops check-stack` |
 | Three-phase demo with Grafana markers | `scripts/demo.sh` (about 7.5 min) |
+| Regenerate the drift results file | `scripts/results.sh` (writes `docs/results/drift-checks.json`) |
+| Rebuild the slides PDF | see the comment at the top of `docs/slides/presentation.html` |
 | Regenerate dashboards | `python scripts/build_dashboards.py monitoring/grafana/dashboards` |
 | Batch drift check of a month | `uv run taxi-mlops drift-check --month 2025-06` |
 | Newest TLC month | `uv run taxi-mlops latest-month` |
@@ -54,4 +56,4 @@ Data lives in `data/` (DVC), MLflow data in `./mlflow/` (Compose) or `mlflow.db`
 - **What:** predicts NYC green-taxi trip duration from pickup zone, dropoff zone and pickup time, inside a full MLOps loop. Trained on January 2024 (days 1-21 train, 22-31 validate).
 - **Shape:** `src/taxi_mlops/` (pipeline, CLI, drift logic) → DVC (`dvc.yaml`) → MLflow registry `taxi-duration@production` → `app/` (FastAPI) and `monitor/` (Evidently, sliding window) → Prometheus → Grafana. GitHub Actions: `ci.yml`, `train.yml`, `drift-check.yml`, `demo.yml` (manual: full stack + screenshots).
 - **Audience:** Spiced Academy MLE course project and public portfolio piece (`sean-mas/cicd-monitoring-mlops`, private until the owner says go). Part 2 after `end-to-end-ml-microservice`.
-- **Status:** see `README.md` for current numbers.
+- **Status:** version 1 (booking-time gradient boosting, RMSE 6.28 min) in production. Drift check on 2025-06 recommends retraining (+23% error, no drift); branch `retrain/2025-06` holds it. Repo private until the owner says go.

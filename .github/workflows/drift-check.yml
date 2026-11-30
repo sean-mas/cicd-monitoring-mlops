@@ -93,6 +93,7 @@ jobs:
       - name: Retrain (dvc repro)
         run: uv run dvc repro
       - name: Keep it only if it beats the old model on the same days
+        id: compare
         run: |
           NEW_RMSE=$(jq .rmse metrics/candidate.json)
           {
@@ -103,13 +104,23 @@ jobs:
             echo "| Current model | $OLD_RMSE |"
             echo "| Retrained on $MONTH | $NEW_RMSE |"
           } | tee retrain.md >> "$GITHUB_STEP_SUMMARY"
-          if [ "$(echo "$NEW_RMSE < $OLD_RMSE" | bc -l)" != "1" ]; then
-            echo "::error::Retraining did not beat the current model; no pull request."
-            exit 1
+          if [ "$(echo "$NEW_RMSE < $OLD_RMSE" | bc -l)" = "1" ]; then
+            echo "better=true" >> "$GITHUB_OUTPUT"
+            # Merging makes this the score the next candidate must match.
+            jq '. + {registry_version: "promote after merge"}' metrics/candidate.json > metrics/production.json
+          else
+            # A valid outcome, not a failure: keep the current model.
+            echo "better=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Retraining did not beat the current model; no pull request."
           fi
       - name: Open the retrain pull request
         id: pr
-        continue-on-error: true # needs "Allow GitHub Actions to create pull requests"
+        if: steps.compare.outputs.better == 'true'
+        # Needs Settings > Actions > "Allow GitHub Actions to create pull requests".
+        # A PR opened with the built-in token does not start ci.yml or train.yml,
+        # so this job's own comparison is in the PR body; close and reopen the PR
+        # to run CI on it.
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v7
         with:
           branch: retrain/${{ env.MONTH }}

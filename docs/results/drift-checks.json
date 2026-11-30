@@ -1,0 +1,113 @@
+[
+  {
+    "month": "2024-02",
+    "scenario": "normal",
+    "trips": 49540,
+    "late_days_rmse": 6.085,
+    "trained_rmse": 6.278,
+    "error_increase": -0.0307,
+    "drift_triggered": false,
+    "error_triggered": false,
+    "retrain": false,
+    "drifted_columns": [],
+    "drifted_share": 0.0
+  },
+  {
+    "month": "2024-02",
+    "scenario": "night",
+    "trips": 5136,
+    "late_days_rmse": 7.14,
+    "trained_rmse": 6.278,
+    "error_increase": 0.1373,
+    "drift_triggered": true,
+    "error_triggered": false,
+    "retrain": true,
+    "drifted_columns": [
+      "PULocationID",
+      "pickup_hour",
+      "pickup_weekday",
+      "prediction"
+    ],
+    "drifted_share": 0.8
+  },
+  {
+    "month": "2024-02",
+    "scenario": "slowdown",
+    "trips": 49540,
+    "late_days_rmse": 10.8696,
+    "trained_rmse": 6.278,
+    "error_increase": 0.7314,
+    "drift_triggered": false,
+    "error_triggered": true,
+    "retrain": true,
+    "drifted_columns": [],
+    "drifted_share": 0.0
+  },
+  {
+    "month": "2024-03",
+    "scenario": "normal",
+    "trips": 53112,
+    "late_days_rmse": 6.1788,
+    "trained_rmse": 6.278,
+    "error_increase": -0.0158,
+    "drift_triggered": false,
+    "error_triggered": false,
+    "retrain": false,
+    "drifted_columns": [
+      "pickup_weekday"
+    ],
+    "drifted_share": 0.2
+  },
+  {
+    "month": "2024-07",
+    "scenario": "normal",
+    "trips": 47565,
+    "late_days_rmse": 6.4276,
+    "trained_rmse": 6.278,
+    "error_increase": 0.0238,
+    "drift_triggered": false,
+    "error_triggered": false,
+    "retrain": false,
+    "drifted_columns": [],
+    "drifted_share": 0.0
+  },
+  {
+    "month": "2024-12",
+    "scenario": "normal",
+    "trips": 49442,
+    "late_days_rmse": 6.3071,
+    "trained_rmse": 6.278,
+    "error_increase": 0.0046,
+    "drift_triggered": false,
+    "error_triggered": false,
+    "retrain": false,
+    "drifted_columns": [],
+    "drifted_share": 0.0
+  },
+  {
+    "month": "2025-01",
+    "scenario": "normal",
+    "trips": 44485,
+    "late_days_rmse": 5.7615,
+    "trained_rmse": 6.278,
+    "error_increase": -0.0823,
+    "drift_triggered": false,
+    "error_triggered": false,
+    "retrain": false,
+    "drifted_columns": [],
+    "drifted_share": 0.0
+  },
+  {
+    "month": "2025-06",
+    "scenario": "normal",
+    "trips": 45393,
+    "late_days_rmse": 7.7503,
+    "trained_rmse": 6.278,
+    "error_increase": 0.2345,
+    "drift_triggered": false,
+    "error_triggered": true,
+    "retrain": true,
+    "drifted_columns": [],
+    "drifted_share": 0.0
+  }
+]

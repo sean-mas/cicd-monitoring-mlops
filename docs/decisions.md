@@ -59,7 +59,7 @@ Every choice that shaped this project, with what was not picked. Numbers come fr
 ### 9. Drift thresholds calibrated on the training month
 
 **Decision:** each input column's threshold is 1.5 x the 95th percentile of its drift score over 20 random 1,000-trip windows of the training month, never below 0.1. The prediction column keeps the lesson's fixed 0.1.
-**Why:** with 265 taxi zones, a random window from the training month itself scores about 0.15-0.25 on Jensen-Shannon distance, above Evidently's default 0.1. The default would raise the alarm on normal traffic all the time.
+**Why:** with 265 taxi zones, random 1,000-trip windows from the training month itself score up to 0.13 (pickup zone) and 0.17 (dropoff zone) on Jensen-Shannon distance (95th percentile), above Evidently's default 0.1. The default would raise the alarm on normal traffic all the time.
 **Not picked:** the default thresholds; Evidently's `DriftedColumnsCount` (it uses its own per-column defaults, so the count would disagree with the calibrated thresholds; the monitor counts itself).
 
 ### 10. Real error from delayed labels, next to drift
@@ -85,9 +85,9 @@ Every choice that shaped this project, with what was not picked. Numbers come fr
 
 ## Automation
 
-### 14. Three workflows, split by trigger
+### 14. Four workflows, split by trigger
 
-**Decision:** `ci.yml` (every PR: tests, config checks, full-stack smoke test), `train.yml` (training inputs change: retrain, gate, CML comment), `drift-check.yml` (monthly or by hand: drift + real error, retrain PR if needed).
+**Decision:** `ci.yml` (every PR: tests, config checks, full-stack smoke test), `train.yml` (training inputs change: retrain, gate, CML comment), `drift-check.yml` (monthly or by hand: drift + real error, retrain PR if needed), `demo.yml` (by hand: full stack, screenshots).
 **Why:** a docs typo never trains a model, and a timer never blocks a pull request.
 
 ### 15. Drift retraining opens a pull request; a person merges it
@@ -95,3 +95,4 @@ Every choice that shaped this project, with what was not picked. Numbers come fr
 **Decision:** when the drift check recommends retraining, the workflow retrains on the new month and opens a PR only if the new model beats the old one on the same late days. Simulated scenarios can raise the alarm but never retrain.
 **Why:** automation finds the problem and does the work; a person decides what goes to production.
 **Not picked:** automatic promotion.
+**Known gap:** a PR opened with the built-in `GITHUB_TOKEN` does not start `ci.yml` or `train.yml`, so the retrain job puts its own comparison in the PR body. A GitHub App token would fix this; it needs a secret, which decision 2 avoids.
