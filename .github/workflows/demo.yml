@@ -2,10 +2,17 @@
 # starts all five services, replays normal -> night -> slowdown traffic, then
 # saves screenshots of both Grafana dashboards and the Prometheus alerts page,
 # plus Evidently reports for a normal and a shifted month. Run it by hand.
+# With commit_screenshots, it also commits the fresh screenshots and the example
+# request to docs/ on the branch it ran on, to refresh the README.
 name: Demo
 
 on:
   workflow_dispatch:
+    inputs:
+      commit_screenshots:
+        description: Commit the screenshots to docs/ on this branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +21,8 @@ jobs:
   demo:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     env:
       MLFLOW_TRACKING_URI: http://127.0.0.1:5001
     steps:
@@ -62,6 +71,16 @@ jobs:
           uv run taxi-mlops drift-check --month 2024-02 --scenario night --summary "$GITHUB_STEP_SUMMARY"
           uv run taxi-mlops drift-check --month 2025-06 --summary "$GITHUB_STEP_SUMMARY"
           cp reports/* evidence/
+      - name: Commit the screenshots to docs/
+        if: inputs.commit_screenshots
+        run: |
+          cp evidence/*.png docs/images/
+          cp evidence/predict-request.json evidence/predict-response.json docs/results/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images docs/results
+          git commit -m "Refresh screenshots and example request from the demo run"
+          git push
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v5
