@@ -1,0 +1,6 @@
+{
+  "predicted_duration_minutes": 9.78,
+  "model_name": "taxi-duration",
+  "model_version": "1",
+  "prediction_id": "ff5d0d26-3830-4980-8489-bd5c1773ec46"
+}

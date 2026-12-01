@@ -66,8 +66,8 @@ stages:
       size: 3798
     - path: src/taxi_mlops/train.py
       hash: md5
-      md5: da4aa198e7f4c048a2e4dea32d67453b
-      size: 7277
+      md5: 8944b60f641be9a8e37e8efae608869b
+      size: 7255
     outs:
     - path: metrics/candidate.json
       hash: md5
@@ -75,16 +75,16 @@ stages:
       size: 173
     - path: metrics/ladder.json
       hash: md5
-      md5: fd7a809e03f00da7343cd861a7c3d202
+      md5: bfccd06d78692f7e0fc625945a3dd87f
       size: 261
     - path: models/model.skops
       hash: md5
-      md5: dc8f88a6ff763ac8e77d15c7258824c5
-      size: 2082249
+      md5: 90dac5fdf368e930c3a7f71fbafbf83e
+      size: 2100412
     - path: models/model_info.json
       hash: md5
-      md5: 4d39ab60e86c4e786ed1d40f330a8cd3
-      size: 375
+      md5: 6959fd11cf2a4c9cdd16b4d66938bc23
+      size: 377
     - path: models/monitoring.json
       hash: md5
       md5: 06a05d0a8cb872d2e886de08f3502a50
