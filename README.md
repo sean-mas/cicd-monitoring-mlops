@@ -91,6 +91,24 @@ Then open:
 | Prometheus alerts | <http://127.0.0.1:9090/alerts> |
 | MLflow runs and registry | <http://127.0.0.1:5001> |
 
+Ask for a prediction. The request has only what a booking app knows; sending `trip_distance` gets a 422:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' \
+  -d '{"PULocationID": 74, "DOLocationID": 42, "pickup_datetime": "2024-02-15T17:30:00"}'
+```
+
+```json
+{
+  "predicted_duration_minutes": 9.78,
+  "model_name": "taxi-duration",
+  "model_version": "1",
+  "prediction_id": "783f5c44-4bea-4a23-ad91-c7842e924d27"
+}
+```
+
+This response was recorded by the [demo workflow](.github/workflows/demo.yml) ([`docs/results/`](docs/results/)); the `prediction_id` changes per call and goes with the real duration to the monitor's `/feedback`.
+
 To see the alerts fire, run `scripts/demo.sh`. It replays normal, night-only and slowed-down traffic (about 7.5 minutes) and marks each phase on the dashboards. `uv run taxi-mlops check-stack` checks that every signal arrives. If another Grafana already uses port 3000, start with `GRAFANA_PORT=3001`.
 
 ## How it works
@@ -127,6 +145,10 @@ flowchart LR
 | Serve | `docker compose up` | The API and the monitor load the `@production` model and its reference data |
 | Watch | `taxi-mlops replay` | Sends trips to the API and their real durations to the monitor |
 
+MLflow keeps every run with its parameters, metrics and model, and the registry shows which version serves as `@production` (screenshots from the demo workflow):
+
+<p><img src="docs/images/mlflow-run.png" alt="MLflow run page of the selected model with its parameters and metrics" width="49%"> <img src="docs/images/mlflow-registry.png" alt="MLflow registry: taxi-duration version 1 with the production alias" width="49%"></p>
+
 ### What the data needed
 
 | Input | Known when the trip is booked? | Used as |
@@ -149,6 +171,10 @@ Three layers, because a model service can fail in three ways:
 **Calibrated thresholds.** With 265 taxi zones, random 1,000-trip windows from the training month itself score up to 0.13 (pickup zone) and 0.17 (dropoff zone) on Jensen-Shannon distance (95th percentile), above Evidently's default threshold of 0.1. The default would report zone drift on normal traffic all the time. So each input column's threshold is 1.5 × the 95th percentile of its score over 20 random training windows ([`models/monitoring.json`](models/monitoring.json)). The prediction column keeps the course's fixed Wasserstein threshold of 0.1.
 
 **Real error.** The replay sends each trip's true duration to the monitor's `/feedback`, which keeps a rolling MAE over the last 1,000 trips. In production the true duration would arrive when the trip ends.
+
+**Evidently report.** The monitor's `/report` serves the latest Evidently report for the current window: per column, the drift score, the method and the two distributions.
+
+![Evidently report from the monitor: drift score and distribution per column](docs/images/evidently-report.png)
 
 **Alert rules** ([`monitoring/prometheus/alerts.yml`](monitoring/prometheus/alerts.yml)), shown in Prometheus and in a table on both dashboards:
 
