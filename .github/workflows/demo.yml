@@ -62,7 +62,8 @@ jobs:
           shot "http://127.0.0.1:3000/d/taxi-model?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-model-and-data.png
           shot "http://127.0.0.1:3000/d/taxi-service?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-service-health.png
           shot "http://127.0.0.1:9090/alerts" evidence/prometheus-alerts.png
-          shot "http://127.0.0.1:5001/#/experiments/1" evidence/mlflow-runs.png
+          run=$(jq -r .run_id models/model_info.json)
+          shot "http://127.0.0.1:5001/#/experiments/1/runs/$run" evidence/mlflow-run.png
           shot "http://127.0.0.1:5001/#/models/taxi-duration" evidence/mlflow-registry.png
           shot "http://127.0.0.1:8085/report" evidence/evidently-report.png
       - name: Batch drift reports (Evidently HTML)
@@ -79,7 +80,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/images docs/results
-          git commit -m "Refresh screenshots and example request from the demo run"
+          # DVC autostages dvc.lock after repro; commit only docs/.
+          git commit -m "Refresh screenshots and example request from the demo run" -- docs/images docs/results
           git push
       - name: Keep the evidence
         if: always()
