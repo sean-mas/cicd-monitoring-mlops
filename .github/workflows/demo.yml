@@ -2,10 +2,17 @@
 # starts all five services, replays normal -> night -> slowdown traffic, then
 # saves screenshots of both Grafana dashboards and the Prometheus alerts page,
 # plus Evidently reports for a normal and a shifted month. Run it by hand.
+# With commit_screenshots, it also commits the fresh screenshots and the example
+# request to docs/ on the branch it ran on, to refresh the README.
 name: Demo
 
 on:
   workflow_dispatch:
+    inputs:
+      commit_screenshots:
+        description: Commit the screenshots to docs/ on this branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +21,8 @@ jobs:
   demo:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     env:
       MLFLOW_TRACKING_URI: http://127.0.0.1:5001
     steps:
@@ -42,18 +51,38 @@ jobs:
           curl -s http://127.0.0.1:8085/drift > evidence/monitor-drift.json
           curl -s http://127.0.0.1:8085/report > evidence/monitor-evidently-report.html
           jq -r '.data.alerts[] | "\(.labels.alertname): \(.state)"' evidence/alerts.json | tee evidence/alerts.txt
+      - name: Record an example prediction request
+        run: |
+          body='{"PULocationID": 74, "DOLocationID": 42, "pickup_datetime": "2024-02-15T17:30:00"}'
+          echo "$body" > evidence/predict-request.json
+          curl -s -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' -d "$body" | jq . | tee evidence/predict-response.json
       - name: Screenshot the dashboards
         run: |
           shot() { npx -y playwright@1.64.1 screenshot --browser chromium --viewport-size "1600,1250" --wait-for-timeout 12000 "$1" "$2"; }
           shot "http://127.0.0.1:3000/d/taxi-model?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-model-and-data.png
           shot "http://127.0.0.1:3000/d/taxi-service?orgId=1&from=now-10m&to=now&kiosk" evidence/grafana-service-health.png
           shot "http://127.0.0.1:9090/alerts" evidence/prometheus-alerts.png
+          run=$(jq -r .run_id models/model_info.json)
+          shot "http://127.0.0.1:5001/#/experiments/1/runs/$run" evidence/mlflow-run.png
+          shot "http://127.0.0.1:5001/#/models/taxi-duration" evidence/mlflow-registry.png
+          shot "http://127.0.0.1:8085/report" evidence/evidently-report.png
       - name: Batch drift reports (Evidently HTML)
         run: |
           uv run taxi-mlops drift-check --month 2024-02 --summary "$GITHUB_STEP_SUMMARY"
           uv run taxi-mlops drift-check --month 2024-02 --scenario night --summary "$GITHUB_STEP_SUMMARY"
           uv run taxi-mlops drift-check --month 2025-06 --summary "$GITHUB_STEP_SUMMARY"
           cp reports/* evidence/
+      - name: Commit the screenshots to docs/
+        if: inputs.commit_screenshots
+        run: |
+          cp evidence/*.png docs/images/
+          cp evidence/predict-request.json evidence/predict-response.json docs/results/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images docs/results
+          # DVC autostages dvc.lock after repro; commit only docs/.
+          git commit -m "Refresh screenshots and example request from the demo run" -- docs/images docs/results
+          git push
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v5

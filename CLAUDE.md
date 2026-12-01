@@ -18,6 +18,7 @@ Precedence: the owner's words in the current session > this file > `~/.claude/CL
 | Send traffic | `uv run taxi-mlops replay` (normal), `--scenario night` (input drift), `--scenario slowdown` (real error rises, no drift) |
 | Check the stack end to end | `uv run taxi-mlops check-stack` |
 | Three-phase demo with Grafana markers | `scripts/demo.sh` (about 7.5 min) |
+| Refresh README screenshots and the example request | `gh workflow run demo.yml --ref <branch> -f commit_screenshots=true` (commits to `docs/` on that branch) |
 | Regenerate the drift results file | `scripts/results.sh` (writes `docs/results/drift-checks.json`) |
 | Rebuild the slides PDF | see the comment at the top of `docs/slides/presentation.html` |
 | Regenerate dashboards | `python scripts/build_dashboards.py monitoring/grafana/dashboards` |
