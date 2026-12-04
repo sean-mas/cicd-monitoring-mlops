@@ -2,7 +2,7 @@
 data:
   color: green
   # The month the model learns from. The drift check bumps this when it retrains.
-  train_month: "2024-01"
+  train_month: "2026-09"
   # Trips from this day of the month on are held back for validation.
   validation_start_day: 22
   min_duration_minutes: 1
