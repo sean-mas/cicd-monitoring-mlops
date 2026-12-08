@@ -6,7 +6,7 @@
 
 A small taxi trip-duration model inside a complete MLOps loop. The data is versioned with DVC. Every training change is retrained in GitHub Actions and checked by a quality gate. The winning model is promoted in the MLflow registry and served by FastAPI. A monitor service, Prometheus and Grafana watch the service, the data and the model's real error. Once a month a workflow checks the newest data and opens a retraining pull request when the model has fallen behind.
 
-**Result:** the drift checks and the real-error check catch different problems. Night-only traffic makes 4 of 5 monitored columns drift. June 2025 passes every drift check, yet the model's error there is **23% higher** than at training. Only the real-error check catches that. Retraining on June brings the error from 7.75 to 7.19 minutes; the monthly workflow opened [this pull request](https://github.com/sean-mas/cicd-monitoring-mlops/pull/6) for it.
+**Result:** the drift checks and the real-error check catch different problems. Night-only traffic makes 4 of 5 monitored columns drift. June 2025 passes every drift check, yet the model's error there is **23% higher** than at training. Only the real-error check catches that. Retraining on June brings the error from 7.75 to 7.19 minutes; the monthly workflow opened [a pull request](https://github.com/sean-mas/cicd-monitoring-mlops/pulls?q=is%3Apr+%22Retrain+on%22) for it.
 
 [Context](#context) · [Results](#results) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Observability](#observability) · [GitHub Actions](#github-actions) · [Decisions](docs/decisions.md) · [Limitations](#limitations) · [Review questions](#review-questions) · [Presentation](docs/presentation.pdf)
 
@@ -20,7 +20,7 @@ A small taxi trip-duration model inside a complete MLOps loop. The data is versi
   - a quality gate that fails a pull request when the new model is worse than production;
   - drift thresholds calibrated on the training data, because Evidently's defaults flag normal traffic as drifted (see [Observability](#observability));
   - the model's real error, measured from delayed labels, next to the drift scores;
-  - a monthly drift check that retrains and opens a pull request instead of shipping a model by itself ([example](https://github.com/sean-mas/cicd-monitoring-mlops/pull/6));
+  - a monthly drift check that retrains and opens a pull request instead of shipping a model by itself ([examples](https://github.com/sean-mas/cicd-monitoring-mlops/pulls?q=is%3Apr+%22Retrain+on%22));
   - CI that starts all five services, replays traffic and checks every signal end to end;
   - only features known when a trip is booked (the notebook's distance column is measured during the trip).
 - **How it was built:** with [Claude Code](https://claude.com/claude-code) as an AI pair programmer. Every choice and trade-off is in [docs/decisions.md](docs/decisions.md) (15 decisions, each with what was not picked).
@@ -56,6 +56,8 @@ Batch drift check of each month against the model trained on January 2024. "Erro
 | February 2024, durations ×1.4 (simulated) | 0 of 5 | +73% | error alarm |
 
 Retraining is recommended at ≥ 50% drifted columns or ≥ +15% error (set in [`params.yaml`](params.yaml) before these runs).
+
+**Unattended run.** On 4 December 2026 the scheduled drift check picked the newest published month, September 2026, on its own: 2 of 5 columns drifted and the error was 42% above training (RMSE 8.91 vs 6.28), so it retrained. The retrained model scores 7.65 on that month's late days, and the workflow opened [a pull request](https://github.com/sean-mas/cicd-monitoring-mlops/pulls?q=is%3Apr+%22Retrain+on%22) with both scores.
 
 ![Grafana: service health during the replay](docs/images/grafana-service-health.png)
 
@@ -256,3 +258,7 @@ uv run ruff check .
 5. Train on several months, so one unusual month weighs less.
 
 More questions and answers are in the [speaker notes](docs/presentation-notes.md#likely-questions).
+
+## License
+
+[MIT](LICENSE). The project started from the Spiced Academy (neuefische) MLOps template; the course notebook, brief and reference solution are not included.

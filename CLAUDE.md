@@ -47,14 +47,13 @@ Data lives in `data/` (DVC), MLflow data in `./mlflow/` (Compose) or `mlflow.db`
 
 ### Working rules
 
-- One PR per milestone; merge after CI is green. The owner reviews results, not PRs.
+- One PR per milestone; squash-merge after CI is green, so `main` stays one commit per change. The owner reviews results, not PRs.
 - Commit with a heredoc (`git commit -F -`), ending with the `Co-Authored-By` line.
 - Docs: plain English, short sentences, exact numbers. Decisions go to `docs/decisions.md` as Decision / Why / Not picked.
-- `solution/` and `.github/workflows/reference-solution.yaml` are the teacher's Iris example; they go when course files are removed before publishing.
 
 ## Section 2 — This app
 
 - **What:** predicts NYC green-taxi trip duration from pickup zone, dropoff zone and pickup time, inside a full MLOps loop. Trained on January 2024 (days 1-21 train, 22-31 validate).
 - **Shape:** `src/taxi_mlops/` (pipeline, CLI, drift logic) → DVC (`dvc.yaml`) → MLflow registry `taxi-duration@production` → `app/` (FastAPI) and `monitor/` (Evidently, sliding window) → Prometheus → Grafana. GitHub Actions: `ci.yml`, `train.yml`, `drift-check.yml`, `demo.yml` (manual: full stack + screenshots).
-- **Audience:** Spiced Academy MLE course project and public portfolio piece (`sean-mas/cicd-monitoring-mlops`, private until the owner says go). Part 2 after `end-to-end-ml-microservice`.
-- **Status:** version 1 (booking-time gradient boosting, RMSE 6.28 min) in production. Drift check on 2025-06 recommends retraining (+23% error, no drift); the workflow opened PR #6 (`retrain/2025-06`, RMSE 7.75 → 7.19), left open on purpose as the example; merging it would change the production model and every number in the docs. Repo private until the owner says go.
+- **Audience:** Spiced Academy MLE course project and portfolio piece (`sean-mas/cicd-monitoring-mlops`, private until the owner says go). Part 2 after `end-to-end-ml-microservice`.
+- **Status:** version 1 (booking-time gradient boosting, RMSE 6.28 min) in production. The drift check's retrain PRs stay open as examples: 2025-06 (+23% error, no drift; 7.75 → 7.19) and the scheduled 2026-09 run (2 of 5 drifted, +42%; 8.91 → 7.65). Merging one would change the production model and every number in the docs. History rewritten on 2026-12-08 to one commit per milestone, without course files. Repo private until the owner says go.

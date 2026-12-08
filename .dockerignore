@@ -12,11 +12,3 @@ data/
 mlruns/
 mlartifacts/
 *.db*
-solution/.dvc/cache/
-solution/data/
-solution/models/
-solution/mlartifacts/
-solution/mlruns/
-solution/*.db*
-solution/monitoring/requests.csv
-solution/monitoring/reports/

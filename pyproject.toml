@@ -55,7 +55,7 @@ markers = [
 
 [tool.ruff]
 # Data folders and the teacher's reference example are not project code.
-extend-exclude = ["mlflow", "data", "solution", "*.ipynb"]
+extend-exclude = ["mlflow", "data"]
 
 [tool.ruff.lint]
 extend-select = ["I", "B", "UP"]
