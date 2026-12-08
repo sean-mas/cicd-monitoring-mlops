@@ -1,11 +1,11 @@
 {
   "window_size": 1000,
   "thresholds": {
-    "PULocationID": 0.1987,
-    "DOLocationID": 0.2598,
-    "pickup_hour": 0.108,
+    "PULocationID": 0.21,
+    "DOLocationID": 0.2612,
+    "pickup_hour": 0.1,
     "pickup_weekday": 0.1,
     "prediction": 0.1
   },
-  "reference_mae": 3.7486
+  "reference_mae": 4.3225
 }
