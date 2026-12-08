@@ -57,7 +57,7 @@ Batch drift check of each month against the model trained on January 2024. "Erro
 
 Retraining is recommended at ≥ 50% drifted columns or ≥ +15% error (set in [`params.yaml`](params.yaml) before these runs).
 
-**Unattended run.** On 4 December 2026 the scheduled drift check picked the newest published month, September 2026, on its own: 2 of 5 columns drifted and the error was 42% above training (RMSE 8.91 vs 6.28), so it retrained. The retrained model scores 7.65 on that month's late days, and the workflow opened [a pull request](https://github.com/sean-mas/cicd-monitoring-mlops/pulls?q=is%3Apr+%22Retrain+on%22) with both scores.
+**Unattended run.** On 4 December 2026 the scheduled drift check picked the newest published month, September 2026, on its own: 2 of 5 columns drifted and the error was 42% above training (RMSE 8.91 vs 6.28), so it retrained. The retrained model scores 7.65 on that month's late days, and the workflow opened [a pull request](https://github.com/sean-mas/cicd-monitoring-mlops/pulls?q=is%3Apr+%22Retrain+on%22) with both scores. Rerun on 8 December, it found October 2026 the same way: 2 of 5 drifted, +46% error, retrained 9.17 → 7.67.
 
 ![Grafana: service health during the replay](docs/images/grafana-service-health.png)
 
