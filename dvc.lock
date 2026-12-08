@@ -5,19 +5,19 @@ stages:
     params:
       params.yaml:
         data.color: green
-        data.train_month: 2024-01
+        data.train_month: 2026-10
     outs:
-    - path: data/raw/green_tripdata_2024-01.parquet
+    - path: data/raw/green_tripdata_2026-10.parquet
       hash: md5
-      md5: 33f3af0093a4bea95512fbd0df7f1b84
-      size: 1362284
+      md5: a0dd4f09083c4fe7f48c729358cf3dcf
+      size: 1217915
   prepare:
     cmd: taxi-mlops prepare
     deps:
-    - path: data/raw/green_tripdata_2024-01.parquet
+    - path: data/raw/green_tripdata_2026-10.parquet
       hash: md5
-      md5: 33f3af0093a4bea95512fbd0df7f1b84
-      size: 1362284
+      md5: a0dd4f09083c4fe7f48c729358cf3dcf
+      size: 1217915
     - path: src/taxi_mlops/data.py
       hash: md5
       md5: 702cad54ee863de13afd17441b864af0
@@ -26,7 +26,7 @@ stages:
       params.yaml:
         data:
           color: green
-          train_month: 2024-01
+          train_month: 2026-10
           validation_start_day: 22
           min_duration_minutes: 1
           max_duration_minutes: 60
@@ -35,23 +35,23 @@ stages:
     outs:
     - path: data/processed/train.parquet
       hash: md5
-      md5: 603c2506879ea7fd2345b01d859946cf
-      size: 483602
+      md5: be658456ec38ff03a9001abc44009bfd
+      size: 434216
     - path: data/processed/validation.parquet
       hash: md5
-      md5: 9fcc667812f59cf8105d7e713706c250
-      size: 251002
+      md5: d516f190ef05ef6d891c5ba39ad70719
+      size: 214328
   train:
     cmd: taxi-mlops train
     deps:
     - path: data/processed/train.parquet
       hash: md5
-      md5: 603c2506879ea7fd2345b01d859946cf
-      size: 483602
+      md5: be658456ec38ff03a9001abc44009bfd
+      size: 434216
     - path: data/processed/validation.parquet
       hash: md5
-      md5: 9fcc667812f59cf8105d7e713706c250
-      size: 251002
+      md5: d516f190ef05ef6d891c5ba39ad70719
+      size: 214328
     - path: src/taxi_mlops/drift.py
       hash: md5
       md5: 644494912b5224ced310e61b922bd393
@@ -71,25 +71,25 @@ stages:
     outs:
     - path: metrics/candidate.json
       hash: md5
-      md5: 3afbbda39d7a01e6230c2d2c4dbf46e8
-      size: 173
+      md5: 4ebd7ce4145c14cf430be9c6f6f54fda
+      size: 176
     - path: metrics/ladder.json
       hash: md5
-      md5: fd7a809e03f00da7343cd861a7c3d202
-      size: 261
+      md5: 3a60005843801cfbc3940bbb30dece4f
+      size: 263
     - path: models/model.skops
       hash: md5
-      md5: 9eb36d3b3faed3094968eeca43050dc0
-      size: 2082249
+      md5: 82cf3d97797bfa7366be832c96198f5e
+      size: 1298390
     - path: models/model_info.json
       hash: md5
-      md5: 6879696a30f250196708f52b5f004e77
-      size: 495
+      md5: cc8675c1dc8bc2ff9898f4ddd0f57868
+      size: 378
     - path: models/monitoring.json
       hash: md5
-      md5: 06a05d0a8cb872d2e886de08f3502a50
-      size: 207
+      md5: 0ccd0dfd2bec8139548509f8142905de
+      size: 205
     - path: models/reference.parquet
       hash: md5
-      md5: 12265c0923448c8b5bb5802a45f1b429
-      size: 128916
+      md5: 0d7dcda147b565f1f4fc9e7292e6cd95
+      size: 130362
