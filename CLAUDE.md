@@ -43,7 +43,7 @@ Data lives in `data/` (DVC), MLflow data in `./mlflow/` (Compose) or `mlflow.db`
 | touching CI | Course action versions: `checkout@v6`, `setup-uv@v7` with uv 0.13.5, `uv sync --locked`. `permissions` and `timeout-minutes` on every job. | `.github/workflows/` |
 | writing a number into the README, docs or slides | It must come from `metrics/*.json`, `reports/*.json`, a CI run or the running stack. Update all places together. | `metrics/`, `reports/` |
 | changing a command, port or service | Update this file in the same PR. `tests/test_claude_md.py` fails when a CLI command or published port is missing here. | this file |
-| doing anything public (visibility, posting) | The owner's clear go first. | — |
+| doing anything public (posting, announcing, changing visibility) | The repo is public: everything pushed is visible. Posting or announcing still needs the owner's clear go. | — |
 
 ### Working rules
 
@@ -55,5 +55,5 @@ Data lives in `data/` (DVC), MLflow data in `./mlflow/` (Compose) or `mlflow.db`
 
 - **What:** predicts NYC green-taxi trip duration from pickup zone, dropoff zone and pickup time, inside a full MLOps loop. Trained on January 2024 (days 1-21 train, 22-31 validate).
 - **Shape:** `src/taxi_mlops/` (pipeline, CLI, drift logic) → DVC (`dvc.yaml`) → MLflow registry `taxi-duration@production` → `app/` (FastAPI) and `monitor/` (Evidently, sliding window) → Prometheus → Grafana. GitHub Actions: `ci.yml`, `train.yml`, `drift-check.yml`, `demo.yml` (manual: full stack + screenshots).
-- **Audience:** Spiced Academy MLE course project and portfolio piece (`sean-mas/cicd-monitoring-mlops`, private until the owner says go). Part 2 after `end-to-end-ml-microservice`.
-- **Status:** version 1 (booking-time gradient boosting, RMSE 6.28 min) in production. The drift check's retrain PRs stay open as examples: 2025-06 (+23% error, no drift; 7.75 → 7.19) and the newest month, 2026-10 (2 of 5 drifted, +46%; 9.17 → 7.67). The scheduled run on 2026-12-04 did the same for 2026-09 (PR closed when the history was rewritten). Merging one would change the production model and every number in the docs. History rewritten on 2026-12-08 to one commit per milestone, without course files. Repo private until the owner says go.
+- **Audience:** Spiced Academy MLE course project and portfolio piece (`sean-mas/cicd-monitoring-mlops`, public since 2026-12-08). Part 2 after `end-to-end-ml-microservice`.
+- **Status:** version 1 (booking-time gradient boosting, RMSE 6.28 min) in production. The drift check's retrain PRs stay open as examples: 2025-06 (+23% error, no drift; 7.75 → 7.19) and the newest month, 2026-10 (2 of 5 drifted, +46%; 9.17 → 7.67). The scheduled run on 2026-12-04 did the same for 2026-09 (PR closed when the history was rewritten). Merging one would change the production model and every number in the docs. History rewritten on 2026-12-08 to one commit per milestone, without course files. Public since 2026-12-08, after the presentation.
